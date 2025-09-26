@@ -1,0 +1,49 @@
+import cv2
+import mediapipe as mp
+import numpy as np
+import os
+
+# Initialize MediaPipe Selfie Segmentation
+mp_selfie_segmentation = mp.solutions.selfie_segmentation
+selfie_segmentation = mp_selfie_segmentation.SelfieSegmentation(model_selection=1)
+
+# Load the background image from assets folder
+background_image_path = os.path.join(os.path.dirname(__file__), "assets", "background.webp")
+background = cv2.imread(background_image_path)
+
+if background is None:
+    print(f"Warning: Failed to load background image. Using solid white background instead.")
+    background = np.ones((480, 640, 3), dtype=np.uint8) * 255  # White color
+
+def replace_background(frame, background):
+    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    results = selfie_segmentation.process(rgb_frame)
+    mask = results.segmentation_mask
+    condition = mask > 0.5
+
+    image_height, image_width, _ = frame.shape
+    background_resized = cv2.resize(background, (image_width, image_height))
+    output_image = np.where(condition[:, :, np.newaxis], frame, background_resized)
+    return output_image
+
+# Start webcam
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Error: Could not open webcam.")
+    exit()
+
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        print("Error: Failed to capture frame.")
+        break
+
+    final_frame = replace_background(frame, background)
+    cv2.imshow('Virtual Background', final_frame)
+
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
